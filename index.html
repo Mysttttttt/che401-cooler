@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cooler control explorer</title>
+<meta name="claude:search" content="An interactive control-systems lab for a water-cooled hydrocarbon cooler and surge tank. Choose single PID or cascade control, pick a disturbance or set-point test, change the controller gain and see the outlet temperature, cooling-water flow, tank level and Bode margins update. Dark green header with trend charts and a Bode plot. Also a process control simulator, PID tuning explorer, frequency response explorer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working lab instrument, precise and calm, numbers first.
+   IDEA: a control-room trend console for the E-101 cooler, with the operator's tuning panel beside it.
+   PICTURE: live trend charts of outlet temperature, water flow and level, plus the loop's Bode plot with its margins.
+   COLOUR and TYPE: deep green band, coral for single PID, deep green for cascade; Inter Tight titles, Inter text, tabular figures.
+   LAYOUT: controls column left, results right; stacks to controls then charts below 900px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f7f6,#0e1816);--card:light-dark(#ffffff,#15221f);--ink:light-dark(#16201e,#e3ece9);--mute:light-dark(#5a6865,#9fb0ab);--rule:light-dark(#dfe6e4,#26332f);--g:#00463c;--lime:#e6f5c8;--s1:light-dark(#d9472f,#ff7a63);--s2:light-dark(#00594c,#7fd6bd);--ref:light-dark(#8a9693,#71817c);--tint:light-dark(#eef4f1,#1b2b27);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.15;text-wrap:balance;margin:0}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--g);color:#fff;padding:clamp(22px,3.4vw,44px) max(4vw,16px) clamp(20px,3vw,34px)}
+.top .in{max-width:1240px;margin:0 auto}
+.kick{margin:0 0 8px;color:var(--lime);font-size:14.5px;font-weight:500}
+.top h1{font-size:clamp(30px,4.4vw,46px);color:#fff}
+.top p.sub{margin:10px 0 0;color:#cfe6dc;font-size:17px;max-width:72ch}
+.top p.note{margin:8px 0 0;color:#a9cbbf;font-size:13.5px}
+</style>
+<header class="top"><div class="in">
+<p class="kick">CHE 401 · Hydrocarbon cooler and surge tank · Group 1</p>
+<h1>Cooler control explorer</h1>
+<p class="sub">Change the control design, the test and the controller gain, and watch the outlet temperature, cooling-water flow, tank level and loop margins respond.</p>
+<p class="note">Linear model from the final report (Sections 4–5). At gain ×1 every number here matches Tables 5 and 11.</p>
+</div></header>
+
+<style>
+.wrap{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 60px;display:grid;grid-template-columns:300px minmax(0,1fr);gap:22px;align-items:start}
+@media(max-width:900px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:12px;padding:18px}
+.ctl{display:grid;gap:14px}
+@media(min-width:901px){.ctl{position:sticky;top:14px}}
+.ctl h2{font-size:15px;margin:0 0 8px;font-weight:700}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.seg button{min-height:44px;border:0;background:transparent;cursor:pointer;font-size:14px;padding:6px 4px;line-height:1.2}
+.seg button+button{border-inline-start:1px solid var(--rule)}
+.seg button[aria-pressed=true]{background:var(--g);color:#fff;font-weight:600}
+.tests{display:grid;gap:2px}
+.tests label{display:flex;gap:10px;align-items:center;min-height:40px;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:14.5px}
+.tests label:has(input:checked){background:var(--tint);font-weight:600}
+.tests input{accent-color:var(--g);width:18px;height:18px;margin:0;flex:none}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.val{font:700 22px/1.2 "Inter Tight",sans-serif;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--g);height:32px;margin:4px 0 0}
+.scale{position:relative;height:18px;font-size:12px;color:var(--mute)}
+.scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.scale span.lim{color:var(--bad);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chips button{min-height:36px;padding:4px 12px;border-radius:18px;border:1px solid var(--rule);background:transparent;cursor:pointer;font-size:13.5px}
+.chips button:hover{background:var(--tint)}
+.hint{margin:6px 0 0;font-size:13px;color:var(--mute)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--s2);outline-offset:2px}
+</style>
+<div class="wrap">
+<aside class="ctl" aria-label="Controls">
+<div class="card">
+<h2 id="arch-h">Control design</h2>
+<div class="seg" role="group" aria-labelledby="arch-h">
+<button type="button" data-a="0" aria-pressed="false">Single PID</button>
+<button type="button" data-a="1" aria-pressed="false">Cascade</button>
+<button type="button" data-a="2" aria-pressed="true">Compare</button>
+</div>
+<p class="hint">Cascade adds the FIC-102 inner flow loop between TIC-101 and the valve.</p>
+</div>
+<div class="card">
+<h2 id="test-h">Test</h2>
+<div class="tests" role="radiogroup" aria-labelledby="test-h" id="tests"></div>
+</div>
+<div class="card">
+<div class="row"><h2 id="gain-h">Gain multiplier α</h2><span class="val" id="aval">×1</span></div>
+<input type="range" id="alpha" min="-1" max="1.778" step="0.001" value="0" aria-labelledby="gain-h">
+<div class="scale" aria-hidden="true"><span style="left:0%;transform:none">0.1</span><span style="left:36%">1</span><span style="left:72%">10</span><span class="lim" style="left:86.3%;transform:translateX(-100%)">25│</span><span class="lim" style="left:91.6%;transform:none">│35</span></div>
+<div class="chips"><button type="button" data-al="1">×1 report</button><button type="button" data-al="10">×10</button><button type="button" data-al="24">×24</button><button type="button" data-al="30">×30</button></div>
+<p class="hint">Multiplies Kp, Ki and Kd together. Routh limit: α &lt; 25 single PID, α &lt; 35 cascade.</p>
+</div>
+<div class="card" id="wcard" hidden>
+<div class="row"><h2 id="w-h">Sine frequency ω</h2><span class="val" id="wval"></span></div>
+<input type="range" id="w" min="-3.3" max="-1" step="0.01" value="-2" aria-labelledby="w-h">
+<p class="hint" id="wper"></p>
+</div>
+</aside>
+
+<style>
+.res{display:grid;gap:18px}
+.status{display:flex;gap:10px;align-items:center;padding:12px 16px;border-radius:12px;font-size:15px;background:var(--card);border:1px solid var(--rule)}
+.status b{font-family:"Inter Tight",sans-serif}
+.status.bad{border-color:var(--bad);color:var(--bad)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--s2);flex:none}
+.status.bad .dot{background:var(--bad)}
+.mets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:var(--card);border:1px solid var(--rule);border-radius:12px}
+.mets>div{padding:14px 16px}
+.mets>div+div{border-inline-start:1px solid var(--rule)}
+@media(max-width:700px){.mets{grid-template-columns:repeat(2,minmax(0,1fr))}.mets>div:nth-child(3){border-inline-start:0}.mets>div:nth-child(n+3){border-top:1px solid var(--rule)}}
+.mets h3{font:500 13px/1.3 Inter,sans-serif;color:var(--mute);margin:0 0 6px}
+.mv{display:flex;align-items:baseline;gap:6px;white-space:nowrap;font:700 21px/1.25 "Inter Tight",sans-serif}
+.mv small{font:500 12.5px Inter,sans-serif;color:var(--mute)}
+.mv i{width:10px;height:3px;border-radius:2px;display:inline-block;transform:translateY(-5px)}
+.leg{display:flex;flex-wrap:wrap;gap:16px;font-size:13.5px;color:var(--mute)}
+.leg span{display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.leg i{width:20px;height:3px;border-radius:2px;display:inline-block}
+.leg i.d{background:repeating-linear-gradient(90deg,var(--ref) 0 5px,transparent 5px 9px)}
+.ch h2{font-size:17px}
+.ch .cap{margin:4px 0 0;font-size:13.5px;color:var(--mute)}
+.fig{position:relative;height:210px;margin-top:8px}
+.fig.tall{height:240px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.mt{width:100%;border-collapse:collapse;font-size:14px;margin-top:12px}
+.mt th,.mt td{padding:7px 10px;border-top:1px solid var(--rule);text-align:end;white-space:nowrap}
+.mt th:first-child,.mt td:first-child{text-align:start}
+.mt thead th{font-weight:600;color:var(--mute);font-size:13px;border-top:0}
+.scroll{overflow-x:auto}
+</style>
+<section class="res" aria-label="Results">
+<div class="status" id="status" role="status"><span class="dot"></span><span id="stext"></span></div>
+<div class="leg" id="leg"></div>
+<div class="mets" id="mets"></div>
+<div class="card ch"><h2>Exchanger outlet temperature</h2><p class="cap" id="capT">Deviation from 353.15 K. Dashed: commanded change.</p><div class="fig tall"><svg id="fT" role="img" aria-label="Outlet temperature deviation against time"></svg></div></div>
+<div class="card ch"><h2>Cooling-water flow</h2><p class="cap">Deviation from 1.60 kg/s: the control effort.</p><div class="fig"><svg id="fW" role="img" aria-label="Cooling-water flow deviation against time"></svg></div></div>
+<div class="card ch"><h2>Tank level</h2><p class="cap">Deviation from 1.00 m, held by LIC-101 in both designs.</p><div class="fig"><svg id="fL" role="img" aria-label="Tank level deviation against time"></svg></div></div>
+<div class="card ch"><h2>Bode plot of the outer temperature loop</h2><p class="cap">Return ratio L(jω) = −G<sub>T</sub>·H·C<sub>T</sub> at the current gain. Set-point filter excluded.</p>
+<div class="fig tall"><svg id="fB" role="img" aria-label="Bode magnitude and phase of the outer loop"></svg></div>
+<div class="scroll"><table class="mt" id="mt"></table></div></div>
+</section>
+</div>
+<script>
+// CHE 401 hydrocarbon cooler: linear deviation model from the report (Sections 4–5)
+const P={Ch:325000,Cw:418000,Fh:2500,Fw:6688,ka:880.1703,kb:1245.8378,rh:150000,rw:-93750,
+  tauV:12,tauF:45,Kp:0.3845109,Ki:0.002752254,Kd:10.64348,Tf:8,KpF:2,KiF:0.1666667,
+  KpL:5.445427,KiL:0.02268928,G:326.725636,tauT:326.725636};
+const TESTS=[
+ {id:'sp',name:'Temperature set point +2 K',R:2},
+ {id:'hot',name:'Hot inlet temperature +10 K',Dh:10},
+ {id:'wat',name:'Water inlet temperature +5 K',Dw:5},
+ {id:'feed',name:'Hydrocarbon feed flow +0.10 kg/s',Dm:0.1},
+ {id:'dp',name:'Valve differential pressure −10%',Dv:1.6*(Math.sqrt(0.9)-1)},
+ {id:'lvl',name:'Tank level set point +0.10 m',RL:0.1},
+ {id:'sine',name:'Hot inlet sine, ±5 K',sine:5}];
+// state: 0 Th,1 Tw,2 Wv,3 xI,4 z(deriv filter),5 r(filtered ref),6 xF,7 Tt,8 L,9 xL
+function simulate(test,casc,alpha,opts={}){
+  const tEnd=opts.tEnd||1500,dt=opts.dt||0.25,w=opts.w||0.01;
+  const n=Math.round(tEnd/dt);let x=new Float64Array(10);
+  const R=test.R||0,RL=test.RL||0,Dw=test.Dw||0,Dm=test.Dm||0,Dv=test.Dv||0;
+  const out=(x,t)=>{const Dh=test.sine?test.sine*Math.sin(w*t):(test.Dh||0);
+    const e=x[0]-x[5];const ct=alpha*(P.Kp*e+(P.Kd/P.Tf)*(e-x[4]))+x[3];
+    const u=casc?P.KpF*(ct-x[2])+x[6]:ct;const O=P.KpL*(x[8]-RL)+x[9];return{Dh,e,ct,u,O}};
+  const f=(x,t)=>{const {Dh,e,ct,u,O}=out(x,t);const Q=P.ka*(Dh-x[1])+P.kb*(x[0]-Dw);
+    return [(P.Fh*(Dh-x[0])+P.rh*Dm-Q)/P.Ch,(P.Fw*(Dw-x[1])+P.rw*x[2]+Q)/P.Cw,(u+Dv-x[2])/P.tauV,
+      alpha*P.Ki*e,(e-x[4])/P.Tf,(R-x[5])/P.tauF,casc?P.KiF*(ct-x[2]):0,(x[0]-x[7])/P.tauT,(Dm-O)/P.G,P.KiL*(x[8]-RL)]};
+  const T=new Float64Array(n+1),W=new Float64Array(n+1),L=new Float64Array(n+1),Tt=new Float64Array(n+1);
+  let bad=false;
+  for(let i=0;i<=n;i++){const t=i*dt;T[i]=x[0];W[i]=x[2];L[i]=x[8];Tt[i]=x[7];
+    if(!isFinite(x[0])||Math.abs(x[0])>1e4){bad=true;for(let j=i;j<=n;j++){T[j]=NaN;W[j]=NaN;L[j]=NaN;Tt[j]=NaN}break}
+    if(i===n)break;
+    const k1=f(x,t),a=x.map((v,j)=>v+dt/2*k1[j]),k2=f(a,t+dt/2),b=x.map((v,j)=>v+dt/2*k2[j]),k3=f(b,t+dt/2),c=x.map((v,j)=>v+dt*k3[j]),k4=f(c,t+dt);
+    x=x.map((v,j)=>v+dt/6*(k1[j]+2*k2[j]+2*k3[j]+k4[j]))}
+  return {dt,n,T,W,L,Tt,R,RL,bad}}
+function metrics(s){let pk=0,iae=0,last=-1,pw=0,pl=0,lastL=-1;
+  for(let i=0;i<=s.n;i++){const e=Math.abs(s.T[i]-s.R),el=Math.abs(s.L[i]-s.RL);
+    if(e>pk)pk=e;if(i>0)iae+=s.dt*(e+Math.abs(s.T[i-1]-s.R))/2;if(e>0.1)last=i;
+    if(Math.abs(s.W[i])>pw)pw=Math.abs(s.W[i]);if(el>pl)pl=el;if(el>0.01)lastL=i}
+  return {peak:pk,iae,settle:last<0?0:(last+1)*s.dt,peakW:pw,peakL:pl,settleL:lastL<0?0:(lastL+1)*s.dt}}
+// complex helpers and loop frequency response
+const C=(re,im=0)=>({re,im}),mul=(a,b)=>C(a.re*b.re-a.im*b.im,a.re*b.im+a.im*b.re),
+ div=(a,b)=>{const d=b.re*b.re+b.im*b.im;return C((a.re*b.re+a.im*b.im)/d,(a.im*b.re-a.re*b.im)/d)},
+ add=(a,b)=>C(a.re+b.re,a.im+b.im),abs=a=>Math.hypot(a.re,a.im);
+function parts(w,casc,alpha){const s=C(0,w);
+  const Ph=add(C(P.Fh+P.kb),C(0,P.Ch*w)),Pw=add(C(P.Fw+P.ka),C(0,P.Cw*w));
+  const D=add(mul(Ph,Pw),C(-P.ka*P.kb));const GT=div(C(P.ka*P.rw),D);
+  const Gdh=div(add(mul(Pw,C(P.Fh-P.ka)),C(P.ka*P.ka)),D);
+  const CT=mul(C(alpha),add(add(C(P.Kp),div(C(P.Ki),s)),div(mul(C(P.Kd),s),add(C(1),mul(C(P.Tf),s)))));
+  const Gv=div(C(1),add(C(1),mul(C(P.tauV),s)));
+  let H=Gv;if(casc){const g=mul(Gv,add(C(P.KpF),div(C(P.KiF),s)));H=div(g,add(C(1),g))}
+  const L=mul(mul(C(-1),GT),mul(H,CT));
+  // continuous phase: sum of factor phases
+  const ph=Math.atan2(CT.im,CT.re)+Math.atan2(H.im,H.re)-Math.atan(52.18497*w)-Math.atan(95.52267*w);
+  return {L,mag:abs(L),ph:ph*180/Math.PI,Gdh,S:div(C(1),add(C(1),L))}}
+function margins(casc,alpha){const lo=-5,hi=1;const f=(lw,g)=>g(Math.pow(10,lw));
+  const bis=(g,a,b)=>{let fa=g(a);for(let i=0;i<80;i++){const m=(a+b)/2,fm=g(m);if(Math.sign(fm)===Math.sign(fa)){a=m;fa=fm}else b=m}return(a+b)/2};
+  const gm=lw=>Math.log(parts(Math.pow(10,lw),casc,alpha).mag),pm=lw=>parts(Math.pow(10,lw),casc,alpha).ph+180;
+  let wgc=null,wpc=null;const N=600;
+  for(let i=0;i<N;i++){const a=lo+(hi-lo)*i/N,b=lo+(hi-lo)*(i+1)/N;
+    if(wgc===null&&Math.sign(gm(a))!==Math.sign(gm(b)))wgc=Math.pow(10,bis(gm,a,b));
+    if(wpc===null&&Math.sign(pm(a))!==Math.sign(pm(b)))wpc=Math.pow(10,bis(pm,a,b))}
+  const PM=wgc?parts(wgc,casc,alpha).ph+180:null,GM=wpc?1/parts(wpc,casc,alpha).mag:null;
+  return {wgc,wpc,PM,GM,DM:wgc&&PM!=null?PM*Math.PI/180/wgc:null}}
+if(typeof module!=='undefined')module.exports={P,TESTS,simulate,metrics,parts,margins};
+
+{
+const $=id=>document.getElementById(id);
+const ST={arch:2,test:'dp',alpha:1,w:0.01};
+const NAMES=['Single PID','Cascade'],COL=['var(--s1)','var(--s2)'];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(v,d=3)=>{if(v==null||!isFinite(v))return '—';const a=Math.abs(v);if(a===0)return '0';if(a>=1000)return v.toFixed(0);if(a>=100)return v.toFixed(1);if(a>=1)return v.toFixed(Math.max(0,d-1));return v.toPrecision(d)};
+
+$('tests').innerHTML=TESTS.map(t=>`<label><input type="radio" name="test" value="${t.id}"${t.id===ST.test?' checked':''}>${esc(t.name)}</label>`).join('');
+$('tests').addEventListener('change',e=>{ST.test=e.target.value;update()});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{ST.arch=+b.dataset.a;document.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x===b));update()}));
+const al=$('alpha');
+al.addEventListener('input',()=>{ST.alpha=Math.pow(10,+al.value);update()});
+document.querySelectorAll('[data-al]').forEach(b=>b.addEventListener('click',()=>{ST.alpha=+b.dataset.al;al.value=Math.log10(ST.alpha);update()}));
+$('w').addEventListener('input',()=>{ST.w=Math.pow(10,+$('w').value);update()});
+
+const archs=()=>ST.arch===2?[0,1]:[ST.arch];
+let SIMS=[],MAR=[];
+
+function nice(lo,hi,n=5){const span=hi-lo||1,step0=span/n,mag=Math.pow(10,Math.floor(Math.log10(step0))),r=step0/mag,step=(r<1.5?1:r<3.5?2:r<7.5?5:10)*mag;const out=[];for(let v=Math.ceil(lo/step)*step;v<=hi+step*1e-9;v+=step)out.push(Math.abs(v)<step*1e-6?0:+v.toPrecision(12));return out}
+function yrange(arrs,extra=[]){let lo=Infinity,hi=-Infinity;
+  for(const a of arrs){const lim=a.bad?Math.floor(a.y.length*0.4):a.y.length;for(let i=0;i<lim;i++){const v=a.y[i];if(isFinite(v)){if(v<lo)lo=v;if(v>hi)hi=v}}}
+  for(const v of extra){if(v<lo)lo=v;if(v>hi)hi=v}
+  if(!isFinite(lo)){lo=-1;hi=1}if(hi-lo<1e-9){hi+=1e-3;lo-=1e-3}const p=(hi-lo)*0.1;return [lo-p,hi+p]}
+
+function line(svg,series,dt,unit,ref,band){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const small=W<520,ml=small?46:58,mr=12,mt=20,mb=26;
+  const n=series[0].y.length,tEnd=(n-1)*dt;
+  let [lo,hi]=yrange(series,[0,...(ref!=null?[ref]:[]),...(band?[band,-band]:[])]);
+  const x=t=>ml+t/tEnd*(W-ml-mr),y=v=>mt+(hi-v)/(hi-lo)*(H-mt-mb);
+  let g=`<defs><clipPath id="c${svg.id}"><rect x="${ml}" y="${mt}" width="${W-ml-mr}" height="${H-mt-mb}"/></clipPath></defs>`;
+  for(const v of nice(lo,hi,small?3:5)){g+=`<line x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${ml-7}" y="${y(v)+4}" text-anchor="end" font-size="11.5" fill="var(--mute)">${fmt(v,2)}</text>`}
+  const xt=nice(0,tEnd,small?3:6);for(const t of xt){g+=`<text x="${x(t)}" y="${H-8}" text-anchor="middle" font-size="11.5" fill="var(--mute)">${t>=1000?(t/1000)+'k':t}</text>`}
+  g+=`<text x="${W-mr}" y="${mt-8}" text-anchor="end" font-size="11.5" fill="var(--mute)">time axis in s</text>`;
+  g+=`<text x="${ml-7}" y="${mt-8}" text-anchor="end" font-size="11.5" fill="var(--mute)">${unit}</text>`;
+  g+=`<line x1="${ml}" x2="${W-mr}" y1="${y(0)}" y2="${y(0)}" stroke="var(--mute)" stroke-width="1"/>`;
+  if(ref)g+=`<line x1="${ml}" x2="${W-mr}" y1="${y(ref)}" y2="${y(ref)}" stroke="var(--ref)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  if(band)for(const b of [band,-band])g+=`<line x1="${ml}" x2="${W-mr}" y1="${y(b)}" y2="${y(b)}" stroke="var(--ref)" stroke-dasharray="5 4" stroke-width="1.5"/>`;
+  const step=Math.max(1,Math.floor(n/700));
+  for(const s of series){let d='',pen=false;for(let i=0;i<n;i+=step){const v=s.y[i];if(!isFinite(v)){pen=false;continue}d+=(pen?'L':'M')+x(i*dt).toFixed(1)+' '+y(Math.max(lo-(hi-lo),Math.min(hi+(hi-lo),v))).toFixed(1);pen=true}
+    g+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2.4" stroke-linejoin="round" clip-path="url(#c${svg.id})"/>`}
+  svg.innerHTML=g}
+
+function bode(svg){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!H)return;
+  const small=W<520,ml=small?46:58,mr=14,mt=20,gap=34,mb=26,ph=(H-mt-mb-gap)/2;
+  const l0=-4,l1=0,x=lw=>ml+(lw-l0)/(l1-l0)*(W-ml-mr);
+  const N=Math.min(400,Math.round(W));const data=archs().map(a=>{const pts=[];for(let i=0;i<=N;i++){const lw=l0+(l1-l0)*i/N,p=parts(Math.pow(10,lw),a,ST.alpha);pts.push([lw,20*Math.log10(p.mag),p.ph])}return pts});
+  const mlo=-100,mhi=Math.max(60,...data.flat().map(p=>p[1])),plo=-270,phi=-90;
+  const ym=v=>mt+(mhi-v)/(mhi-mlo)*ph,yp=v=>mt+ph+gap+(phi-v)/(phi-plo)*ph;
+  let g='';
+  for(const v of nice(mlo,mhi,4))g+=`<line x1="${ml}" x2="${W-mr}" y1="${ym(v)}" y2="${ym(v)}" stroke="var(--rule)"/><text x="${ml-7}" y="${ym(v)+4}" text-anchor="end" font-size="11.5" fill="var(--mute)">${v}</text>`;
+  for(const v of [-90,-180,-270])g+=`<line x1="${ml}" x2="${W-mr}" y1="${yp(v)}" y2="${yp(v)}" stroke="var(--rule)"/><text x="${ml-7}" y="${yp(v)+4}" text-anchor="end" font-size="11.5" fill="var(--mute)">${v}°</text>`;
+  g+=`<line x1="${ml}" x2="${W-mr}" y1="${ym(0)}" y2="${ym(0)}" stroke="var(--mute)"/><line x1="${ml}" x2="${W-mr}" y1="${yp(-180)}" y2="${yp(-180)}" stroke="var(--mute)"/>`;
+  for(let k=l0;k<=l1;k++){if(small&&k%2)continue;g+=`<text x="${x(k)}" y="${H-8}" text-anchor="middle" font-size="11.5" fill="var(--mute)">10${k<0?'⁻':''}${'⁰¹²³⁴'[Math.abs(k)]}</text>`}
+  g+=`<text x="${W-mr}" y="${mt-8}" text-anchor="end" font-size="11.5" fill="var(--mute)">frequency axis in rad/s</text>`;
+  g+=`<text x="${ml-7}" y="${mt-8}" text-anchor="end" font-size="11.5" fill="var(--mute)">dB</text><text x="${ml-7}" y="${mt+ph+gap-10}" text-anchor="end" font-size="11.5" fill="var(--mute)">phase</text>`;
+  if(ST.test==='sine'){const xs=x(Math.log10(ST.w));g+=`<line x1="${xs}" x2="${xs}" y1="${mt}" y2="${H-mb}" stroke="var(--ref)" stroke-dasharray="4 4"/>`}
+  data.forEach((pts,k)=>{const a=archs()[k],c=COL[a];
+    g+=`<path d="${pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+ym(Math.max(mlo,p[1])).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2.2"/>`;
+    g+=`<path d="${pts.map((p,i)=>(i?'L':'M')+x(p[0]).toFixed(1)+' '+yp(Math.max(plo,p[2])).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2.2"/>`;
+    const m=MAR[k];if(m.wgc)g+=`<circle cx="${x(Math.log10(m.wgc))}" cy="${ym(0)}" r="4.5" fill="${c}"/>`;
+    if(m.wpc&&Math.log10(m.wpc)<=l1)g+=`<circle cx="${x(Math.log10(m.wpc))}" cy="${yp(-180)}" r="4.5" fill="${c}"/>`});
+  svg.innerHTML=g}
+
+function lastAmp(s,w){const per=2*Math.PI/w,i0=Math.max(0,Math.floor((s.T.length-1)-per/s.dt));let m=0;for(let i=i0;i<s.T.length;i++)m=Math.max(m,Math.abs(s.T[i]));return m}
+
+function update(){
+  const t=TESTS.find(x=>x.id===ST.test);const A=archs();
+  $('aval').textContent='×'+(ST.alpha<1?ST.alpha.toFixed(2):ST.alpha<10?ST.alpha.toFixed(2):ST.alpha.toFixed(1));
+  $('wcard').hidden=ST.test!=='sine';
+  let opts={};
+  if(ST.test==='sine'){const per=2*Math.PI/ST.w,tEnd=Math.min(15000,Math.max(1500,6*per));opts={tEnd,dt:tEnd/6000,w:ST.w};
+    $('wval').textContent=ST.w.toPrecision(2)+' rad/s';$('wper').textContent=`Period ${fmt(per,3)} s. Dashed lines on the temperature chart show the amplitude the Bode plot predicts.`}
+  SIMS=A.map(a=>simulate(t,a,ST.alpha,opts));MAR=A.map(a=>margins(a,ST.alpha));
+  // status
+  const st=A.map((a,k)=>{const m=MAR[k],ok=m.GM&&m.GM>1;return {ok,txt:`<b>${NAMES[a]}</b>: ${ok?`stable, gain margin ${fmt(m.GM,3)}×, phase margin ${fmt(m.PM,3)}°`:`unstable, α is above the limit of ${a?35:25}`}`}});
+  $('status').classList.toggle('bad',st.some(s=>!s.ok));$('stext').innerHTML=st.map(s=>s.txt).join(' &nbsp;·&nbsp; ');
+  $('leg').innerHTML=A.map(a=>`<span><i style="background:${COL[a]}"></i>${NAMES[a]}</span>`).join('')+(t.R||t.sine?`<span><i class="d"></i>${t.sine?'Bode-predicted amplitude':'Commanded change'}</span>`:'');
+  // metrics
+  let M;
+  if(t.sine){M=[['Disturbance amplitude, no control',A.map(a=>5*Math.hypot(parts(ST.w,a,ST.alpha).Gdh.re,parts(ST.w,a,ST.alpha).Gdh.im)),'K'],
+    ['Predicted with control (Bode)',A.map(a=>{const p=parts(ST.w,a,ST.alpha);const v=C(p.S.re*p.Gdh.re-p.S.im*p.Gdh.im,p.S.re*p.Gdh.im+p.S.im*p.Gdh.re);return 5*Math.hypot(v.re,v.im)}),'K'],
+    ['Simulated amplitude, last period',SIMS.map(s=>lastAmp(s,ST.w)),'K'],
+    ['Peak water-flow change',SIMS.map(s=>metrics(s).peakW),'kg/s']]}
+  else if(t.id==='lvl'){M=[['Level overshoot',SIMS.map(s=>Math.max(...s.L)-s.RL),'m'],['Level settling, ±0.01 m',SIMS.map(s=>metrics(s).settleL),'s'],['Peak temperature error',SIMS.map(s=>metrics(s).peak),'K'],['Peak water-flow change',SIMS.map(s=>metrics(s).peakW),'kg/s']]}
+  else{const ms=SIMS.map(metrics);M=[['Peak temperature error',ms.map(m=>m.peak),'K'],['IAE',ms.map(m=>m.iae),'K·s'],['Settling time, ±0.1 K',ms.map(m=>m.settle),'s'],['Peak water-flow change',ms.map(m=>m.peakW),'kg/s']]}
+  $('mets').innerHTML=M.map(([h,v,u])=>`<div><h3>${h}</h3>${v.map((x,k)=>`<div class="mv">${A.length>1?`<i style="background:${COL[A[k]]}"></i>`:''}${(SIMS[k].bad||!(MAR[k].GM>1))?'unstable':fmt(x,4)}<small>${(SIMS[k].bad||!(MAR[k].GM>1))?'':u}</small></div>`).join('')}</div>`).join('');
+  // margins table
+  const rows=[['Gain crossover ω<sub>gc</sub>',m=>fmt(m.wgc,4)+' rad/s'],['Phase crossover ω<sub>pc</sub>',m=>fmt(m.wpc,4)+' rad/s'],['Gain margin',m=>m.GM?`${fmt(m.GM,3)}× (${fmt(20*Math.log10(m.GM),3)} dB)`:'—'],['Phase margin',m=>fmt(m.PM,3)+'°'],['Delay margin',m=>m.DM&&m.PM>0?fmt(m.DM,3)+' s':'—'],['Routh limit on α',(m,a)=>a?'35':'25']];
+  $('mt').innerHTML=`<thead><tr><th></th>${A.map(a=>`<th style="color:${COL[a]}">${NAMES[a]}</th>`).join('')}</tr></thead><tbody>`+rows.map(([h,f])=>`<tr><td>${h}</td>${A.map((a,k)=>`<td>${f(MAR[k],a)}</td>`).join('')}</tr>`).join('')+'</tbody>';
+  drawAll()}
+
+function drawAll(){const t=TESTS.find(x=>x.id===ST.test),A=archs();
+  let band=null;if(t.sine){const k=A.length>1?1:0,a=A[k],p=parts(ST.w,a,ST.alpha);band=5*Math.hypot(p.S.re*p.Gdh.re-p.S.im*p.Gdh.im,p.S.re*p.Gdh.im+p.S.im*p.Gdh.re)}
+  const ser=key=>SIMS.map((s,k)=>({y:s[key],c:COL[A[k]],bad:s.bad}));
+  line($('fT'),ser('T'),SIMS[0].dt,'K',t.R||null,band);
+  line($('fW'),ser('W'),SIMS[0].dt,'kg/s',null,null);
+  line($('fL'),ser('L'),SIMS[0].dt,'m',t.RL||null,null);
+  bode($('fB'))}
+
+const ro=new ResizeObserver(()=>{if(SIMS.length)drawAll()});
+['fT','fW','fL','fB'].forEach(id=>ro.observe($(id)));
+update();
+}
+</script>
+</body></html>
